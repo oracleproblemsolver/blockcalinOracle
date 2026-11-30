@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블록체인 오라클 검증기</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e3e1da;
+    --proved: #1f7a4d; --proved-bg: #e4f3ea; --refuted: #b3361f; --refuted-bg: #fbe8e3;
+    --undecided: #8a6d12; --undecided-bg: #f8f0d6; --accent: #2b4c7e;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.6 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif; }
+  header { padding: 28px 32px 8px; max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 760px; }
+  nav { max-width: 1100px; margin: 18px auto 0; padding: 0 32px; display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  nav button { border: 0; background: none; padding: 10px 14px; font: inherit; color: var(--muted); cursor: pointer;
+               border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav button.on { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 22px 32px 60px; }
+  section { display: none; } section.on { display: block; }
+  .intro { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .intro h2 { margin: 0 0 6px; font-size: 17px; }
+  .intro p { margin: 4px 0; color: #3b3a36; }
+  .spec { font-family: var(--mono); font-size: 13px; background: #f1efe8; padding: 8px 10px; border-radius: 6px; margin-top: 8px; white-space: pre-wrap; }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin: 16px 0; }
+  label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
+  select, input, textarea { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  textarea { font-family: var(--mono); font-size: 13px; width: 100%; min-height: 170px; }
+  .run { background: var(--ink); color: #fff; border: 0; border-radius: 6px; padding: 9px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+  .run:disabled { opacity: .5; cursor: wait; }
+  .ghost { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 14px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; min-width: 200px; }
+  .stat b { font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { display: block; font-size: 12px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: #faf9f5; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #faf9f5; } tr.sel td { background: #f1efe8; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+  td.num { white-space: nowrap; }
+  .badge { white-space: nowrap; display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .b-증명 { color: var(--proved); background: var(--proved-bg); }
+  .b-반례 { color: var(--refuted); background: var(--refuted-bg); }
+  .b-미결 { color: var(--undecided); background: var(--undecided-bg); }
+  .kind { font-size: 12px; color: var(--muted); }
+  .flag { font-size: 12px; margin-left: 6px; }
+  .detail { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .card .scope { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  dl { display: grid; grid-template-columns: 64px 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); } dd { margin: 0; word-break: break-all; }
+  .notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #3b3a36; }
+  .err { color: var(--refuted); margin: 10px 0; }
+  .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .loc { font-weight: 600; margin: 10px 0; }
+  .pill { font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 4px; background: #f1efe8; margin-right: 4px; }
+  .pill.sus { background: var(--refuted-bg); color: var(--refuted); }
+  .pill.unv { background: var(--undecided-bg); color: var(--undecided); }
+  nav { overflow-x: auto; }
+  nav button { white-space: nowrap; }
+  .hdr { display: flex; justify-content: space-between; align-items: start; gap: 20px; }
+  .dl { text-decoration: none; color: var(--ink); border: 1px solid var(--ink); border-radius: 6px; padding: 7px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .gate { display: inline-block; padding: 3px 10px; border-radius: 6px; font-weight: 700; font-size: 13px; }
+  .gate.ok { background: var(--proved-bg); color: var(--proved); } .gate.no { background: var(--refuted-bg); color: var(--refuted); }
+  .time { font-size: 12px; color: var(--muted); margin-left: 8px; }
+  .heat td.num { text-align: center; }
+  .h0 { color: #b8b5ab; } .h1 { background: var(--refuted-bg); color: var(--refuted); font-weight: 600; }
+  .find { font-size: 13px; color: #3b3a36; }
+  .lang { font-size: 12px; padding: 1px 7px; border-radius: 4px; background: #eceaf3; color: #3f3a66; white-space: nowrap; }
+  h4 { margin: 22px 0 8px; font-size: 15px; }
+  @media (max-width: 760px) { .detail { grid-template-columns: 1fr; } header, nav, main { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="hdr"><h1>블록체인 오라클 검증기</h1><a class="dl" href="/api/report.md">감사 보고서 내려받기 (.md)</a></div>
+  <p>기준은 정답이 아니라 <b>의도한 식(명세)</b>입니다. 판정은 정확한 유리수 산술로 하고, 답은 <b>증명 · 반례 · 미결</b> 셋 중 하나이며, 반례는 육하원칙으로 보고합니다.
+     각 층마다 정답 구현 하나와 일부러 망가뜨린 변이체들을 넣어 두었고, <b>검증기</b>와 흔한 <b>기준선 시험</b>이 각각 무엇을 잡는지 나란히 보여 줍니다.</p>
+</header>
+
+<nav>
+  <button data-tab="map" class="on">명세 지도</button>
+  <button data-tab="exp">계산 · exp</button>
+  <button data-tab="sort">집계 앞단 · 정렬</button>
+  <button data-tab="median">집계 · 중앙값</button>
+  <button data-tab="merkle">자료 묶음 · 머클</button>
+  <button data-tab="curve">서명 · 타원곡선</button>
+  <button data-tab="feeds">진실 · 시세 사이클</button>
+</nav>
+
+<main>
+  <!-- 명세 지도 -->
+  <section id="map" class="on">
+    <div class="intro">
+      <h2>경계는 분야가 아니라 명세의 언어를 따라 그어진다</h2>
+      <p>모든 층을 기본 설정으로 한꺼번에(층마다 스레드 하나) 돌립니다. 층마다 명세가 어떤 언어로 쓰였는지, 그래서 어떻게 닫히는지, 정답 구현은 어떻게 판정됐는지, 일부러 넣은 버그를 검증기와 흔한 시험이 각각 몇 개 잡았는지를 한 표로 봅니다.
+         <b>CI 관문</b>은 원본 구현이 하나라도 '증명'이 아니면 실패합니다 (명령줄 <code>oracle-verifier check</code>와 같은 판정).</p>
+    </div>
+    <div class="controls"><button class="run" data-run="map">전체 판정 실행</button></div>
+    <div id="map-out"></div>
+  </section>
+
+  <!-- 계산 층 -->
+  <section id="exp">
+    <div class="intro">
+      <h2>온체인 e<sup>x</sup>를 나머지 사다리로 가둔다</h2>
+      <p>스마트 계약은 e<sup>x</sup>를 정수 고정소수(값 × SCALE)로 계산합니다. 출력은 유리수이고 e<sup>x</sup>는 초월수라 등식으로는 비교할 수 없습니다. 그래서 e<sup>x</sup>를 유리수 구간에 가두고, 그 구간과 출력을 정확히 비교합니다.</p>
+      <div class="spec">S_n(x) = Σ_{k≤n} x^k/k!  ≤  e^x  ≤  S_n(x) + x^(n+1)/(n+1)! · (n+2)/(n+1)      (0 ≤ x ≤ 1)
+명세: |출력 − e^x · SCALE| ≤ 허용 ulp</div>
+    </div>
+    <div class="controls">
+      <label>SCALE
+        <select id="exp-scale">
+          <option value="4">10^4 — 모든 입력 전수 (10,001개)</option>
+          <option value="18" selected>10^18 (WAD) — 경계·거듭제곱·표본</option>
+        </select>
+      </label>
+      <label>허용 오차 (ulp)<input id="exp-tol" type="number" value="32" min="0" style="width:110px"></label>
+      <button class="run" data-run="exp">판정 실행</button>
+    </div>
+    <div id="exp-out"></div>
+  </section>
+
+  <!-- 정렬 -->
+  <section id="sort">
+    <div class="intro">
+      <h2>체인 밖 노드의 가격 정렬: NaN, 동점, −0과 +0</h2>
+      <p>가중 중앙값은 정렬을 전제로 합니다. 체인 밖 노드는 거래소 가격을 부동소수로 정렬하는데, NaN은 어떤 값과도 비교되지 않고 −0과 +0은 같은 값이라 “그냥 정렬”이 쉽게 깨집니다. 값 {1.5, 1.0, −0, +0, NaN, ∞}로 만들 수 있는 <b>모든 보고 목록</b>을 돌리고, 패닉도 반례로 잡습니다.</p>
+      <div class="spec">S1 (약한 명세): NaN 보고는 버리고 · 나머지는 빠짐없이 · 오름차순
+S2 (강한 명세): S1 + 값이 같은 보고는 들어온 순서 유지 (안정)</div>
+    </div>
+    <div class="controls">
+      <label>보고 최대 개수 <select id="sort-n"><option>4</option><option selected>5</option><option>6</option></select></label>
+      <button class="run" data-run="sort">판정 실행</button>
+    </div>
+    <div id="sort-out"></div>
+  </section>
+
+  <!-- 집계 층 -->
+  <section id="median">
+    <div class="intro">
+      <h2>거짓 지분이 절반 미만이면, 결과는 정직한 범위 안에 있어야 한다</h2>
+      <p>보고자마다 지분이 있고, 일부는 거짓말을 합니다. 보고자 수, 지분, 누가 거짓말을 하는지, 거짓값을 어느 쪽 극단으로 내는지의 <b>모든 조합</b>을 전수로 돌립니다.</p>
+      <div class="spec">명세: Σ(거짓 지분) &lt; ½ · Σ(전체 지분)  ⇒  min(정직한 값) ≤ 집계값 ≤ max(정직한 값)</div>
+    </div>
+    <div class="controls">
+      <label>보고자 최대 수
+        <select id="median-n"><option>4</option><option selected>5</option><option>6</option><option>7</option></select>
+      </label>
+      <button class="run" data-run="median">판정 실행</button>
+    </div>
+    <div id="median-out"></div>
+  </section>
+
+  <!-- 머클 -->
+  <section id="merkle">
+    <div class="intro">
+      <h2>홀수 층의 복제 규칙은 2의 거듭제곱 크기에서는 드러나지 않는다</h2>
+      <p>오라클이 자료 묶음을 올릴 때 머클 루트 하나로 요약합니다. 잎이 2, 4, 8, … 개일 때는 홀수 층이 생기지 않아서, 그 크기만 시험하면 복제 규칙의 버그를 통째로 놓칩니다. 검증기는 1부터 N까지 <b>모든 크기</b>를 봅니다.</p>
+      <div class="spec">명세: 잎 1개면 루트 = 잎 · 홀수 층은 마지막 노드 복제 · 부모 = SHA-256(왼쪽 ‖ 오른쪽)</div>
+      <p style="margin-top:10px">아래쪽 두 번째 표는 한 단계 더 올라가 <b>명세 자체</b>를 판정합니다. 머클 루트의 약속은 “서로 다른 자료 → 서로 다른 루트”입니다. 해시가 아무리 강해도 트리를 만드는 <b>규칙</b>이 서로 다른 입력을 같은 모양으로 접으면 약속이 깨집니다. 비트코인에서 실제로 있었던 두 취약점(CVE-2012-2459, CVE-2017-12842)과 같은 꼴을 작은 범위 전수 탐색이 스스로 찾아냅니다.</p>
+    </div>
+    <div class="controls">
+      <label>잎 최대 개수<input id="merkle-max" type="number" value="40" min="1" max="256" style="width:110px"></label>
+      <button class="run" data-run="merkle">판정 실행</button>
+    </div>
+    <div id="merkle-out"></div>
+  </section>
+
+  <!-- 타원곡선 -->
+  <section id="curve">
+    <div class="intro">
+      <h2>점 덧셈은 “같은가”를 묻는 곳에서 갈라진다</h2>
+      <p>secp256k1과 같은 꼴의 곡선 y² = x³ + 7을 작은 소수 p = 73 위에 만들면 점이 64개뿐이라, 모든 쌍과 모든 세 쌍을 돌 수 있습니다. 덧셈 코드는 “x가 같은가, y가 같은가, 무한원점인가”로 갈라지고, 그 갈래가 <b>층</b>이 됩니다. 무작위 쌍은 거의 언제나 ‘일반 위치’에 떨어져서 나머지 층의 버그를 보지 못합니다.</p>
+      <div class="spec">명세 = 군 공리 (구현과 독립): 닫힘 · 항등원 · 역원 · 교환 · 결합</div>
+    </div>
+    <div class="controls"><button class="run" data-run="curve">판정 실행</button></div>
+    <div id="curve-out"></div>
+  </section>
+
+  <!-- 진실 층 -->
+  <section id="feeds">
+    <div class="intro">
+      <h2>사이클을 한 바퀴 돌면 환율의 곱은 1이어야 한다</h2>
+      <p>피드 하나는 “1 A = r B”라는 변입니다. 정직한 세계에서는 어떤 사이클을 돌아도 곱이 1입니다. 어긋난 사이클이 있으면 반례이고, 빼면 모든 사이클이 맞는 피드가 <b>하나뿐</b>일 때만 거짓 피드의 위치가 확정됩니다.
+         한 자산의 피드를 모두 같은 배율로 바꾼 거짓은 사이클에서 상쇄되어 <b>가를 수 없습니다</b>(그 값이 진짜인 세계도 같은 관측을 내므로).</p>
+      <div class="spec">한 줄에 피드 하나:  A B 1.25   (1 A = 1.25 B)   ·   분수도 가능: A B 5/4   ·   # 뒤는 주석</div>
+    </div>
+    <div class="controls" style="align-items:center">
+      <span class="hint" style="margin:0">예제:</span>
+      <button class="ghost" data-preset="honest">정직한 세계</button>
+      <button class="ghost" data-preset="one_fake">피드 하나 조작</button>
+      <button class="ghost" data-preset="two_fakes">피드 두 개 조작</button>
+      <button class="ghost" data-preset="asset_shift">자산 하나 통째로 이동</button>
+      <button class="ghost" data-preset="tree">사이클 없음</button>
+    </div>
+    <textarea id="feeds-text"></textarea>
+    <div class="controls">
+      <label>허용 오차 (bp, 1bp = 0.01%)<input id="feeds-tol" type="number" value="10" min="0" style="width:140px"></label>
+      <button class="run" data-run="feeds">판정 실행</button>
+    </div>
+    <div id="feeds-out"></div>
+  </section>
+</main>
+
+<script>
+// ---------- 탭 ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button, section').forEach(e => e.classList.remove('on'));
+  b.classList.add('on');
+  document.getElementById(b.dataset.tab).classList.add('on');
+});
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const badge = l => `<span class="badge b-${l}">${l}</span>`;
+
+// ---------- 한 판정의 카드 (육하원칙) ----------
+function verdictCard(title, v) {
+  const label = v.proved ? '증명' : v.refuted ? '반례' : '미결';
+  let h = `<div class="card"><h3>${esc(title)} ${badge(label)}</h3>
+    <div class="scope">범위: ${esc(v.scope)} · 검사한 경우 <span class="num">${v.cases_checked.toLocaleString()}</span></div>`;
+  const c = v.counterexample;
+  if (c) {
+    h += `<dl>
+      <dt>누가</dt><dd>${esc(c.who)}</dd>
+      <dt>무엇을</dt><dd>${esc(c.what)}</dd>
+      <dt>언제</dt><dd>${esc(c.when)}</dd>
+      <dt>어디서</dt><dd class="num">${esc(c.where)}</dd>
+      <dt>왜</dt><dd>${esc(c.why)}</dd>
+      <dt>어떻게</dt><dd class="num">${esc(c.how)}</dd></dl>`;
+  } else if (v.proved) {
+    h += `<div class="hint" style="margin:0">이 범위의 모든 경우에서 명세를 만족했습니다. 범위 밖으로 결론을 넓히지 않습니다.</div>`;
+  } else {
+    h += `<div class="hint" style="margin:0">구간이 허용치를 걸쳐 어느 쪽으로도 닫히지 않았습니다. 명제의 범위를 줄여 다시 물어야 합니다.</div>`;
+  }
+  if (v.notes && v.notes.length) h += `<ul class="notes">${v.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  return h + `</div>`;
+}
+
+// ---------- 정답 + 변이체 표 ----------
+function renderRows(el, data, extra) {
+  const V = data.verifier, B = data.baseline;
+  const X = extra ? extra.rows : null;
+  const mutants = V.filter(r => r.is_mutant).length;
+  const vKill = V.filter(r => r.is_mutant && r.verdict.refuted).length;
+  const bKill = B.filter(r => r.is_mutant && r.verdict.refuted).length;
+  const missed = V.filter((r, i) => r.is_mutant && r.verdict.refuted && !B[i].verdict.refuted).map(r => r.implementation);
+  const okOrig = V.filter(r => !r.is_mutant).every(r => r.verdict.proved);
+
+  let h = `<div class="stats">
+    <div class="stat"><b>${vKill} / ${mutants}</b><span>검증기가 잡은 변이체</span></div>
+    <div class="stat"><b>${bKill} / ${mutants}</b><span>기준선이 잡은 변이체</span></div>
+    <div class="stat"><b>${okOrig ? '증명' : '확인 필요'}</b><span>정답 구현의 판정</span></div>
+    ${X ? `<div class="stat"><b>${X.filter(r => r.is_mutant && r.verdict.refuted).length} / ${mutants}</b><span>${esc(extra.title)}로 잡은 변이체</span></div>` : ''}
+    <div class="stat"><b>${data.elapsed_ms} ms</b><span>판정에 걸린 시간 · 검사 ${V.reduce((a, r) => a + r.verdict.cases_checked, 0).toLocaleString()}건</span></div>
+  </div>`;
+  if (missed.length) h += `<p class="hint">기준선이 놓치고 검증기만 잡은 것: ${missed.map(esc).join(', ')}</p>`;
+  const survived = V.filter(r => r.is_mutant && r.verdict.proved);
+  if (survived.length) h += `<p class="hint">살아남은 변이체(${survived.map(r => esc(r.implementation)).join(', ')})는 이 명세로는 정답과 구별되지 않습니다. 버그라고 말하려면 더 강한 명세가 필요합니다.</p>`;
+
+  h += `<table><thead><tr><th>구현</th><th>검증기${extra ? ' (' + esc(extra.main) + ')' : ''}</th>${X ? `<th>${esc(extra.title)}</th>` : ''}<th>기준선</th><th>검사한 경우</th></tr></thead><tbody>`;
+  V.forEach((r, i) => {
+    h += `<tr class="click" data-i="${i}">
+      <td>${esc(r.implementation)}<div class="kind">${r.is_mutant ? '변이체' : '원본'}</div></td>
+      <td>${badge(r.label)}</td>${X ? `<td>${badge(X[i].label)}</td>` : ''}<td>${badge(B[i].label)}</td>
+      <td class="num">${r.verdict.cases_checked.toLocaleString()}</td></tr>`;
+  });
+  h += `</tbody></table><div class="detail" id="${el.id}-detail"></div><div id="${el.id}-more"></div>`;
+  el.innerHTML = h;
+
+  const show = i => {
+    el.querySelectorAll('tr.click').forEach(t => t.classList.toggle('sel', +t.dataset.i === i));
+    document.getElementById(`${el.id}-detail`).innerHTML =
+      verdictCard('검증기', V[i].verdict) + verdictCard('기준선', B[i].verdict);
+  };
+  el.querySelectorAll('tr.click').forEach(t => t.onclick = () => show(+t.dataset.i));
+  show(V.findIndex(r => r.is_mutant) >= 0 ? V.findIndex(r => r.is_mutant) : 0);
+}
+
+// ---------- 명세 지도 ----------
+function renderMap(el, data) {
+  const g = data.gate;
+  let h = `<div class="stats">
+    <div class="stat"><b><span class="gate ${g.passed ? 'ok' : 'no'}">${g.passed ? '관문 통과' : '관문 실패'}</span></b><span>CI 관문 (원본 구현 전부 증명?)</span></div>
+    <div class="stat"><b>${data.elapsed_ms} ms</b><span>전체 판정 시간 · 층 ${data.map.length}개 동시 실행</span></div>
+    <div class="stat"><b>${data.map.reduce((a, r) => a + r.cases, 0).toLocaleString()}</b><span>검사한 경우의 수</span></div>
+    <div class="stat"><b>${data.map.reduce((a, r) => a + r.verifier_kills, 0)} / ${data.map.reduce((a, r) => a + r.baseline_kills, 0)}</b><span>잡은 변이체: 검증기 / 기준선 (총 ${data.map.reduce((a, r) => a + r.mutants, 0)}개)</span></div>
+  </div>`;
+  g.failures.forEach(f => h += `<p class="err">${esc(f)}</p>`);
+  h += `<table><thead><tr><th>층</th><th>명세의 언어</th><th>원본</th><th>검증기</th><th>기준선</th><th>경우</th><th>시간</th></tr></thead><tbody>`;
+  data.map.forEach(r => {
+    const mk = k => r.mutants ? `${k} / ${r.mutants}` : '—';
+    h += `<tr><td><b>${esc(r.layer)}</b><div class="kind">${esc(r.column_idea)}</div><div class="find" style="margin-top:4px">${esc(r.finding)}</div></td>
+      <td><span class="lang">${esc(r.spec_language)}</span><div class="kind" style="margin-top:4px">${esc(r.closure)}</div></td>
+      <td>${r.original === '—' ? '—' : badge(r.original)}</td>
+      <td class="num">${mk(r.verifier_kills)}</td><td class="num">${mk(r.baseline_kills)}</td>
+      <td class="num">${r.cases.toLocaleString()}</td><td class="num">${r.elapsed_ms} ms</td></tr>`;
+  });
+  el.innerHTML = h + `</tbody></table>`;
+}
+
+// ---------- 머클 명세 자체 ----------
+function renderMerkleSpecs(el, specs) {
+  let h = `<h4>명세 자체의 판정 — 서로 다른 자료가 같은 루트로 접히는가</h4>
+    <table><thead><tr><th>명세</th><th>복제 접힘 (CVE-2012-2459 꼴)</th><th>잎/노드 혼동 (CVE-2017-12842 꼴)</th></tr></thead><tbody>`;
+  specs.forEach((r, i) => {
+    h += `<tr class="click" data-s="${i}"><td>${esc(r.spec)}</td><td>${badge(r.duplicate.proved ? '증명' : '반례')}</td><td>${badge(r.lift.proved ? '증명' : '반례')}</td></tr>`;
+  });
+  h += `</tbody></table><p class="hint">반례 = 접힘을 찾음. 증명 = 이 범위에서 서로 다른 목록이 같은 루트를 낸 적 없음. 줄을 누르면 반례가 나옵니다.</p><div class="detail" id="spec-detail"></div>`;
+  el.innerHTML = h;
+  el.querySelectorAll('tr[data-s]').forEach(t => t.onclick = () => {
+    const r = specs[+t.dataset.s];
+    el.querySelectorAll('tr[data-s]').forEach(x => x.classList.toggle('sel', x === t));
+    document.getElementById('spec-detail').innerHTML = verdictCard('복제 접힘', r.duplicate) + verdictCard('잎/노드 혼동', r.lift);
+  });
+  el.querySelector('tr[data-s]').click();
+}
+
+// ---------- 타원곡선 층 표 ----------
+function renderCurveLayers(el, data) {
+  let h = `<h4>국소화 — 층별로 결과가 정답 구현과 다른 쌍 / 그 층의 쌍</h4><p class="hint" style="margin-top:-4px">판정은 위 표처럼 구현과 독립인 군 공리로 하고, 이 표는 버그가 어느 층에 있는지 짚는 보조입니다.</p><table class="heat"><thead><tr><th>구현</th>${data.layer_names.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>`;
+  data.layers.forEach(l => {
+    h += `<tr><td>${esc(l.implementation)}</td>${l.layers.map(([t, b]) => `<td class="num ${b ? 'h1' : 'h0'}">${b}/${t}</td>`).join('')}</tr>`;
+  });
+  h += `</tbody></table><p class="hint">기준선(일반 위치 무작위 100쌍)은 마지막 열만 봅니다. 버그 대부분이 그 밖의 층에 있습니다.</p>`;
+  el.innerHTML = h;
+}
+
+// ---------- 진실 층 결과 ----------
+function renderFeeds(el, data) {
+  const { feeds, report: r } = data;
+  let h = `<div class="loc">${badge(r.verdict.proved ? '증명' : r.verdict.refuted ? '반례' : '미결')} ${esc(r.localization)}</div>`;
+  h += `<p>피드: ${feeds.map((f, i) => {
+      const cls = r.suspects.includes(i) ? 'sus' : r.unverifiable.includes(i) ? 'unv' : '';
+      return `<span class="pill ${cls}">#${i} ${esc(f.from)}/${esc(f.to)} = ${esc(f.rate)}</span>`;
+    }).join(' ')}</p>
+    <p class="hint">빨강 = 거짓 후보 · 노랑 = 사이클 밖이라 판정 근거 없음</p>`;
+  if (r.cycles.length) {
+    h += `<table><thead><tr><th>사이클</th><th>환율 곱 (정확한 유리수)</th><th>판정</th></tr></thead><tbody>`;
+    r.cycles.forEach(c => {
+      h += `<tr><td>${esc(c.path)}<div class="kind">피드 ${c.edges.map(e => '#' + e).join(', ')}</div></td>
+        <td class="num">${esc(c.product)}</td><td>${badge(c.consistent ? '증명' : '반례')}</td></tr>`;
+    });
+    h += `</tbody></table>`;
+  }
+  h += `<div class="detail" style="grid-template-columns:1fr">${verdictCard('검증기', r.verdict)}</div>`;
+  el.innerHTML = h;
+}
+
+// ---------- 실행 ----------
+async function run(kind, btn) {
+  const out = document.getElementById(kind + '-out');
+  btn.disabled = true; btn.textContent = '판정 중…';
+  try {
+    let res;
+    if (kind === 'map') res = await fetch('/api/overview');
+    if (kind === 'sort') res = await fetch(`/api/sort?max_n=${$('sort-n').value}`);
+    if (kind === 'curve') res = await fetch('/api/curve');
+    if (kind === 'exp') res = await fetch(`/api/exp?scale=${$('exp-scale').value}&tol=${$('exp-tol').value}`);
+    if (kind === 'median') res = await fetch(`/api/median?max_n=${$('median-n').value}`);
+    if (kind === 'merkle') res = await fetch(`/api/merkle?max=${$('merkle-max').value}`);
+    if (kind === 'feeds') res = await fetch(`/api/feeds?tol=${$('feeds-tol').value}`, { method: 'POST', body: $('feeds-text').value });
+    const data = await res.json();
+    if (data.error) { out.innerHTML = `<p class="err">${esc(data.error)}</p>`; return; }
+    if (kind === 'feeds') renderFeeds(out, data);
+    else if (kind === 'map') renderMap(out, data);
+    else if (kind === 'sort') renderRows(out, data, { main: 'S2 안정', title: 'S1 약한 명세', rows: data.weak });
+    else {
+      renderRows(out, data);
+      if (kind === 'merkle') renderMerkleSpecs(document.getElementById('merkle-out-more'), data.specs);
+      if (kind === 'curve') renderCurveLayers(document.getElementById('curve-out-more'), data);
+    }
+  } catch (e) {
+    out.innerHTML = `<p class="err">서버에 연결할 수 없습니다: ${esc(e.message)}</p>`;
+  } finally {
+    btn.disabled = false; btn.textContent = '판정 실행';
+  }
+}
+const $ = id => document.getElementById(id);
+document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(b.dataset.run, b));
+
+async function loadPreset(name) {
+  const r = await fetch(`/api/feeds/preset?name=${name}`).then(r => r.json());
+  $('feeds-text').value = r.text;
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => loadPreset(b.dataset.preset).then(() => run('feeds', document.querySelector('[data-run=feeds]'))));
+loadPreset('honest');
+run('map', document.querySelector('[data-run=map]'));
+</script>
+</body>
+</html>
